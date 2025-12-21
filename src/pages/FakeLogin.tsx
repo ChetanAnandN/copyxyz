@@ -4,13 +4,15 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card } from '@/components/ui/card';
-import { AlertTriangle } from 'lucide-react';
-import { UserAction } from '@/types/email';
+import { AlertTriangle, ShieldAlert, ArrowLeft } from 'lucide-react';
+import { useAuth } from '@/hooks/useAuth';
+import { supabase } from '@/integrations/supabase/client';
 import { SCORE_IMPACTS } from '@/utils/scoring';
 
 const FakeLogin = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { user } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [hasTyped, setHasTyped] = useState(false);
@@ -19,7 +21,6 @@ const FakeLogin = () => {
   const emailSource = searchParams.get('source');
 
   useEffect(() => {
-    // Show warning after 3 seconds
     const timer = setTimeout(() => {
       setShowWarning(true);
     }, 3000);
@@ -27,9 +28,28 @@ const FakeLogin = () => {
     return () => clearTimeout(timer);
   }, []);
 
-  const logAction = (action: UserAction) => {
-    const existingActions = JSON.parse(localStorage.getItem('userActions') || '[]');
-    localStorage.setItem('userActions', JSON.stringify([...existingActions, action]));
+  const logAction = async (action: string, scoreImpact: number) => {
+    if (!user) return;
+    
+    // Get the email ID from the source parameter
+    const emailIdMap: Record<string, string> = {
+      'email1': '11111111-1111-1111-1111-111111111111',
+      'email3': '33333333-3333-3333-3333-333333333333',
+      'email5': '55555555-5555-5555-5555-555555555555',
+    };
+    
+    const emailId = emailIdMap[emailSource || ''] || '11111111-1111-1111-1111-111111111111';
+    
+    try {
+      await supabase.from('user_actions').insert({
+        user_id: user.id,
+        email_id: emailId,
+        action,
+        score_impact: scoreImpact,
+      });
+    } catch (error) {
+      console.error('Error logging action:', error);
+    }
   };
 
   const handleInputChange = (value: string, field: 'username' | 'password') => {
@@ -38,19 +58,12 @@ const FakeLogin = () => {
 
     if (!hasTyped && value.length > 0) {
       setHasTyped(true);
-      // Log that user typed credentials
-      logAction({
-        emailId: emailSource || 'unknown',
-        action: 'typed_credentials',
-        timestamp: new Date(),
-        scoreImpact: SCORE_IMPACTS.typed_credentials,
-      });
+      logAction('typed_credentials', SCORE_IMPACTS.typed_credentials);
     }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    // Redirect to feedback page
     navigate('/phishing-caught');
   };
 
@@ -59,11 +72,14 @@ const FakeLogin = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary/10 to-background flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-primary/10 via-background to-primary/5 flex items-center justify-center p-4">
       <div className="w-full max-w-md space-y-6">
         {/* Fake College Portal Login */}
-        <Card className="p-8">
+        <Card className="p-8 shadow-xl">
           <div className="text-center mb-8">
+            <div className="w-16 h-16 bg-gradient-to-br from-blue-600 to-blue-800 rounded-xl mx-auto mb-4 flex items-center justify-center">
+              <span className="text-2xl text-white font-bold">CP</span>
+            </div>
             <h1 className="text-2xl font-bold mb-2">College Student Portal</h1>
             <p className="text-sm text-muted-foreground">Sign in to access your account</p>
           </div>
@@ -77,6 +93,7 @@ const FakeLogin = () => {
                 placeholder="Enter your student ID"
                 value={username}
                 onChange={(e) => handleInputChange(e.target.value, 'username')}
+                className="h-11"
               />
             </div>
             <div className="space-y-2">
@@ -87,18 +104,19 @@ const FakeLogin = () => {
                 placeholder="Enter your password"
                 value={password}
                 onChange={(e) => handleInputChange(e.target.value, 'password')}
+                className="h-11"
               />
             </div>
             <div className="flex items-center justify-between text-sm">
-              <label className="flex items-center gap-2">
-                <input type="checkbox" className="rounded" />
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" className="rounded border-border" />
                 <span>Remember me</span>
               </label>
               <a href="#" className="text-primary hover:underline">
                 Forgot password?
               </a>
             </div>
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="w-full h-11">
               Sign In
             </Button>
           </form>
@@ -110,18 +128,20 @@ const FakeLogin = () => {
 
         {/* Warning Message */}
         {showWarning && (
-          <Card className="p-6 bg-destructive/10 border-destructive animate-in fade-in slide-in-from-bottom-4">
+          <Card className="p-6 bg-destructive/10 border-destructive animate-in fade-in slide-in-from-bottom-4 shadow-lg">
             <div className="flex items-start gap-3">
-              <AlertTriangle className="w-6 h-6 text-destructive flex-shrink-0 mt-0.5" />
+              <div className="p-2 rounded-lg bg-destructive/20">
+                <ShieldAlert className="w-5 h-5 text-destructive" />
+              </div>
               <div className="flex-1">
-                <h3 className="font-semibold text-destructive mb-2">⚠️ Warning!</h3>
+                <h3 className="font-semibold text-destructive mb-2">⚠️ This is a Phishing Simulation!</h3>
                 <p className="text-sm mb-4">
-                  This is a <strong>fake login page</strong> used in this phishing simulation. You
-                  clicked a suspicious link from an email. In a real scenario, entering your
-                  credentials here would compromise your account.
+                  This is a <strong>fake login page</strong>. You clicked a suspicious link from an email.
+                  In a real scenario, your credentials would have been stolen.
                 </p>
                 <Button onClick={handleGoBack} variant="outline" size="sm" className="w-full">
-                  Go Back to Inbox
+                  <ArrowLeft className="w-4 h-4 mr-2" />
+                  Return to Safety
                 </Button>
               </div>
             </div>
@@ -129,13 +149,18 @@ const FakeLogin = () => {
         )}
 
         {/* Educational Info */}
-        <Card className="p-6 bg-primary/5 border-primary">
-          <h3 className="font-semibold mb-2">🎓 Learning Point</h3>
-          <p className="text-sm text-muted-foreground">
-            Always verify the URL before entering credentials. Legitimate college portals use
-            official domains (e.g., portal.college.edu). Phishing sites often use similar-looking
-            domains with slight variations.
-          </p>
+        <Card className="p-6 bg-gradient-to-r from-primary/5 to-primary/10 border-primary/20">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-primary flex-shrink-0 mt-0.5" />
+            <div>
+              <h3 className="font-semibold mb-2">🎓 Learning Point</h3>
+              <p className="text-sm text-muted-foreground">
+                Always verify the URL before entering credentials. Legitimate college portals use
+                official domains (e.g., <strong>portal.college.edu</strong>). Phishing sites often use 
+                similar-looking domains with slight variations like <strong>portal.college-edu.com</strong>.
+              </p>
+            </div>
+          </div>
         </Card>
       </div>
     </div>
