@@ -4,36 +4,30 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Shield, Loader2, GraduationCap, Users } from 'lucide-react';
+import { Shield, Loader2, GraduationCap, Users, Mail, KeyRound, ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
+import { supabase } from '@/integrations/supabase/client';
 import { z } from 'zod';
 
-const authSchema = z.object({
-  email: z.string().email('Please enter a valid email address'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
-  fullName: z.string().min(2, 'Name must be at least 2 characters').optional(),
-});
+const emailSchema = z.string().email('Please enter a valid email address');
+
+type AuthStep = 'email' | 'otp' | 'details';
 
 const Auth = () => {
   const navigate = useNavigate();
-  const { user, userRole, signIn, signUp, loading: authLoading } = useAuth();
+  const { user, userRole, loading: authLoading } = useAuth();
   const { toast } = useToast();
   
+  const [step, setStep] = useState<AuthStep>('email');
   const [isLoading, setIsLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'login' | 'signup'>('login');
-  
-  // Login form
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-  
-  // Signup form
-  const [signupEmail, setSignupEmail] = useState('');
-  const [signupPassword, setSignupPassword] = useState('');
-  const [signupName, setSignupName] = useState('');
-  const [signupRole, setSignupRole] = useState<'student' | 'instructor'>('student');
+  const [email, setEmail] = useState('');
+  const [otp, setOtp] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [role, setRole] = useState<'student' | 'instructor'>('student');
+  const [isNewUser, setIsNewUser] = useState(false);
+  const [countdown, setCountdown] = useState(0);
 
   useEffect(() => {
     if (user && userRole && !authLoading) {
@@ -45,76 +39,178 @@ const Auth = () => {
     }
   }, [user, userRole, authLoading, navigate]);
 
-  const handleLogin = async (e: React.FormEvent) => {
+  useEffect(() => {
+    if (countdown > 0) {
+      const timer = setTimeout(() => setCountdown(countdown - 1), 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [countdown]);
+
+  const handleSendOTP = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
 
     try {
-      authSchema.pick({ email: true, password: true }).parse({
-        email: loginEmail,
-        password: loginPassword,
+      emailSchema.parse(email);
+
+      const { data, error } = await supabase.functions.invoke('send-otp', {
+        body: { action: 'send', email },
       });
 
-      const { error } = await signIn(loginEmail, loginPassword);
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error || 'Failed to send code');
+
+      toast({
+        title: 'Verification Code Sent',
+        description: `We've sent a 6-digit code to ${email}`,
+      });
       
-      if (error) {
-        toast({
-          title: 'Login Failed',
-          description: error.message,
-          variant: 'destructive',
-        });
-      }
-    } catch (err) {
-      if (err instanceof z.ZodError) {
-        toast({
-          title: 'Validation Error',
-          description: err.errors[0].message,
-          variant: 'destructive',
-        });
-      }
+      setStep('otp');
+      setCountdown(300); // 5 minutes
+    } catch (err: any) {
+      toast({
+        title: 'Error',
+        description: err.message || 'Failed to send verification code',
+        variant: 'destructive',
+      });
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleSignup = async (e: React.FormEvent) => {
+  const handleVerifyOTP = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
 
     try {
-      authSchema.parse({
-        email: signupEmail,
-        password: signupPassword,
-        fullName: signupName,
+      if (otp.length !== 6) {
+        throw new Error('Please enter a valid 6-digit code');
+      }
+
+      const { data, error } = await supabase.functions.invoke('send-otp', {
+        body: { 
+          action: 'verify', 
+          email, 
+          otp,
+          fullName: fullName || undefined,
+          role: role,
+        },
       });
 
-      const { error } = await signUp(signupEmail, signupPassword, signupName, signupRole);
-      
-      if (error) {
-        toast({
-          title: 'Sign Up Failed',
-          description: error.message,
-          variant: 'destructive',
-        });
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error || 'Verification failed');
+
+      if (data.isNewUser) {
+        setIsNewUser(true);
+        setStep('details');
       } else {
+        // Existing user - verify the token
+        if (data.token) {
+          const { error: verifyError } = await supabase.auth.verifyOtp({
+            email,
+            token: data.token,
+            type: 'magiclink',
+          });
+
+          if (verifyError) {
+            console.error('Verify error:', verifyError);
+            // Try refreshing the session
+            await supabase.auth.refreshSession();
+          }
+        }
+
         toast({
-          title: 'Account Created!',
-          description: 'You can now log in with your credentials.',
-        });
-        setActiveTab('login');
-        setLoginEmail(signupEmail);
-      }
-    } catch (err) {
-      if (err instanceof z.ZodError) {
-        toast({
-          title: 'Validation Error',
-          description: err.errors[0].message,
-          variant: 'destructive',
+          title: 'Welcome Back!',
+          description: 'You have been successfully logged in.',
         });
       }
+    } catch (err: any) {
+      toast({
+        title: 'Verification Failed',
+        description: err.message || 'Invalid verification code',
+        variant: 'destructive',
+      });
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleCompleteSignup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsLoading(true);
+
+    try {
+      // The user is already created, we need to sign them in
+      const { data, error } = await supabase.functions.invoke('send-otp', {
+        body: { 
+          action: 'verify', 
+          email, 
+          otp,
+          fullName,
+          role,
+        },
+      });
+
+      if (data?.token) {
+        await supabase.auth.verifyOtp({
+          email,
+          token: data.token,
+          type: 'magiclink',
+        });
+      }
+
+      toast({
+        title: 'Account Created!',
+        description: 'Welcome to PhishGuard!',
+      });
+
+      // Refresh to pick up the session
+      window.location.reload();
+    } catch (err: any) {
+      toast({
+        title: 'Error',
+        description: err.message || 'Failed to complete signup',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleResendOTP = async () => {
+    if (countdown > 0) return;
+    setIsLoading(true);
+
+    try {
+      const { data, error } = await supabase.functions.invoke('send-otp', {
+        body: { action: 'send', email },
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error || 'Failed to send code');
+
+      toast({
+        title: 'Code Resent',
+        description: `A new verification code has been sent to ${email}`,
+      });
+      
+      setCountdown(300);
+      setOtp('');
+    } catch (err: any) {
+      toast({
+        title: 'Error',
+        description: err.message || 'Failed to resend code',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const formatCountdown = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
   if (authLoading) {
@@ -141,142 +237,202 @@ const Auth = () => {
             </CardDescription>
           </div>
         </CardHeader>
-        <CardContent>
-          <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'login' | 'signup')} className="w-full">
-            <TabsList className="grid w-full grid-cols-2 mb-6">
-              <TabsTrigger value="login">Sign In</TabsTrigger>
-              <TabsTrigger value="signup">Sign Up</TabsTrigger>
-            </TabsList>
-            
-            <TabsContent value="login">
-              <form onSubmit={handleLogin} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="login-email">Email</Label>
-                  <Input
-                    id="login-email"
-                    type="email"
-                    placeholder="you@college.edu"
-                    value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)}
-                    required
-                    className="h-11"
-                  />
+        
+        <CardContent className="pt-4">
+          {/* Step: Email Input */}
+          {step === 'email' && (
+            <form onSubmit={handleSendOTP} className="space-y-6">
+              <div className="text-center mb-6">
+                <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 mb-3">
+                  <Mail className="w-6 h-6 text-primary" />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="login-password">Password</Label>
-                  <Input
-                    id="login-password"
-                    type="password"
-                    placeholder="••••••••"
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    required
-                    className="h-11"
-                  />
+                <h3 className="font-semibold text-lg">Enter your email</h3>
+                <p className="text-sm text-muted-foreground mt-1">
+                  We'll send you a verification code
+                </p>
+              </div>
+              
+              <div className="space-y-2">
+                <Label htmlFor="email">Email Address</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="you@college.edu"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  className="h-12 text-base"
+                  autoComplete="email"
+                />
+              </div>
+              
+              <Button type="submit" className="w-full h-12 text-base" disabled={isLoading}>
+                {isLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Sending Code...
+                  </>
+                ) : (
+                  <>
+                    <Mail className="w-4 h-4 mr-2" />
+                    Send Verification Code
+                  </>
+                )}
+              </Button>
+            </form>
+          )}
+
+          {/* Step: OTP Verification */}
+          {step === 'otp' && (
+            <form onSubmit={handleVerifyOTP} className="space-y-6">
+              <button
+                type="button"
+                onClick={() => setStep('email')}
+                className="flex items-center text-sm text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4 mr-1" />
+                Change email
+              </button>
+              
+              <div className="text-center mb-4">
+                <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 mb-3">
+                  <KeyRound className="w-6 h-6 text-primary" />
                 </div>
-                <Button type="submit" className="w-full h-11" disabled={isLoading}>
-                  {isLoading ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Signing In...
-                    </>
-                  ) : (
-                    'Sign In'
-                  )}
-                </Button>
-              </form>
-            </TabsContent>
-            
-            <TabsContent value="signup">
-              <form onSubmit={handleSignup} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="signup-name">Full Name</Label>
-                  <Input
-                    id="signup-name"
-                    type="text"
-                    placeholder="John Doe"
-                    value={signupName}
-                    onChange={(e) => setSignupName(e.target.value)}
-                    required
-                    className="h-11"
-                  />
+                <h3 className="font-semibold text-lg">Enter verification code</h3>
+                <p className="text-sm text-muted-foreground mt-1">
+                  We sent a 6-digit code to <span className="font-medium text-foreground">{email}</span>
+                </p>
+              </div>
+              
+              <div className="space-y-2">
+                <Label htmlFor="otp">Verification Code</Label>
+                <Input
+                  id="otp"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={6}
+                  placeholder="000000"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  required
+                  className="h-14 text-center text-2xl tracking-[0.5em] font-mono"
+                  autoComplete="one-time-code"
+                />
+                {countdown > 0 && (
+                  <p className="text-xs text-muted-foreground text-center">
+                    Code expires in {formatCountdown(countdown)}
+                  </p>
+                )}
+              </div>
+              
+              <Button type="submit" className="w-full h-12 text-base" disabled={isLoading || otp.length !== 6}>
+                {isLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Verifying...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 mr-2" />
+                    Verify & Continue
+                  </>
+                )}
+              </Button>
+
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={handleResendOTP}
+                  disabled={countdown > 0 || isLoading}
+                  className={`text-sm ${
+                    countdown > 0 
+                      ? 'text-muted-foreground cursor-not-allowed' 
+                      : 'text-primary hover:underline cursor-pointer'
+                  }`}
+                >
+                  {countdown > 0 ? `Resend code in ${formatCountdown(countdown)}` : 'Resend code'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Step: New User Details */}
+          {step === 'details' && (
+            <form onSubmit={handleCompleteSignup} className="space-y-6">
+              <div className="text-center mb-4">
+                <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-success/10 mb-3">
+                  <CheckCircle2 className="w-6 h-6 text-success" />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="signup-email">Email</Label>
-                  <Input
-                    id="signup-email"
-                    type="email"
-                    placeholder="you@college.edu"
-                    value={signupEmail}
-                    onChange={(e) => setSignupEmail(e.target.value)}
-                    required
-                    className="h-11"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="signup-password">Password</Label>
-                  <Input
-                    id="signup-password"
-                    type="password"
-                    placeholder="••••••••"
-                    value={signupPassword}
-                    onChange={(e) => setSignupPassword(e.target.value)}
-                    required
-                    className="h-11"
-                  />
-                </div>
-                
-                <div className="space-y-3">
-                  <Label>I am a...</Label>
-                  <RadioGroup
-                    value={signupRole}
-                    onValueChange={(v) => setSignupRole(v as 'student' | 'instructor')}
-                    className="grid grid-cols-2 gap-3"
+                <h3 className="font-semibold text-lg">Email Verified!</h3>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Complete your profile to continue
+                </p>
+              </div>
+              
+              <div className="space-y-2">
+                <Label htmlFor="fullName">Full Name</Label>
+                <Input
+                  id="fullName"
+                  type="text"
+                  placeholder="John Doe"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  required
+                  className="h-12"
+                />
+              </div>
+              
+              <div className="space-y-3">
+                <Label>I am a...</Label>
+                <RadioGroup
+                  value={role}
+                  onValueChange={(v) => setRole(v as 'student' | 'instructor')}
+                  className="grid grid-cols-2 gap-3"
+                >
+                  <Label
+                    htmlFor="role-student"
+                    className={`flex items-center gap-3 p-4 rounded-lg border-2 cursor-pointer transition-all ${
+                      role === 'student'
+                        ? 'border-primary bg-primary/5'
+                        : 'border-border hover:border-primary/50'
+                    }`}
                   >
-                    <Label
-                      htmlFor="role-student"
-                      className={`flex items-center gap-3 p-4 rounded-lg border-2 cursor-pointer transition-all ${
-                        signupRole === 'student'
-                          ? 'border-primary bg-primary/5'
-                          : 'border-border hover:border-primary/50'
-                      }`}
-                    >
-                      <RadioGroupItem value="student" id="role-student" />
-                      <div className="flex items-center gap-2">
-                        <GraduationCap className="w-4 h-4 text-primary" />
-                        <span className="font-medium">Student</span>
-                      </div>
-                    </Label>
-                    <Label
-                      htmlFor="role-instructor"
-                      className={`flex items-center gap-3 p-4 rounded-lg border-2 cursor-pointer transition-all ${
-                        signupRole === 'instructor'
-                          ? 'border-primary bg-primary/5'
-                          : 'border-border hover:border-primary/50'
-                      }`}
-                    >
-                      <RadioGroupItem value="instructor" id="role-instructor" />
-                      <div className="flex items-center gap-2">
-                        <Users className="w-4 h-4 text-primary" />
-                        <span className="font-medium">Instructor</span>
-                      </div>
-                    </Label>
-                  </RadioGroup>
-                </div>
-                
-                <Button type="submit" className="w-full h-11" disabled={isLoading}>
-                  {isLoading ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Creating Account...
-                    </>
-                  ) : (
-                    'Create Account'
-                  )}
-                </Button>
-              </form>
-            </TabsContent>
-          </Tabs>
+                    <RadioGroupItem value="student" id="role-student" />
+                    <div className="flex items-center gap-2">
+                      <GraduationCap className="w-4 h-4 text-primary" />
+                      <span className="font-medium">Student</span>
+                    </div>
+                  </Label>
+                  <Label
+                    htmlFor="role-instructor"
+                    className={`flex items-center gap-3 p-4 rounded-lg border-2 cursor-pointer transition-all ${
+                      role === 'instructor'
+                        ? 'border-primary bg-primary/5'
+                        : 'border-border hover:border-primary/50'
+                    }`}
+                  >
+                    <RadioGroupItem value="instructor" id="role-instructor" />
+                    <div className="flex items-center gap-2">
+                      <Users className="w-4 h-4 text-primary" />
+                      <span className="font-medium">Instructor</span>
+                    </div>
+                  </Label>
+                </RadioGroup>
+              </div>
+              
+              <Button type="submit" className="w-full h-12 text-base" disabled={isLoading || !fullName}>
+                {isLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Creating Account...
+                  </>
+                ) : (
+                  'Complete Setup'
+                )}
+              </Button>
+            </form>
+          )}
         </CardContent>
       </Card>
     </div>
