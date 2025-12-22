@@ -100,30 +100,49 @@ const Auth = () => {
       if (error) throw error;
       if (!data.success) throw new Error(data.error || 'Verification failed');
 
-      if (data.isNewUser) {
+      // Check if new user needs to provide details
+      if (data.needsDetails) {
         setIsNewUser(true);
         setStep('details');
-      } else {
-        // Existing user - verify the token
-        if (data.token) {
+        return;
+      }
+
+      // Handle authentication with action link
+      if (data.actionLink) {
+        // Extract the token from the action link and verify
+        const url = new URL(data.actionLink);
+        const token = url.searchParams.get('token');
+        
+        if (token) {
           const { error: verifyError } = await supabase.auth.verifyOtp({
-            email,
-            token: data.token,
+            token_hash: token,
             type: 'magiclink',
           });
 
           if (verifyError) {
             console.error('Verify error:', verifyError);
-            // Try refreshing the session
-            await supabase.auth.refreshSession();
+            // If verification fails, try direct sign in approach
           }
         }
-
-        toast({
-          title: 'Welcome Back!',
-          description: 'You have been successfully logged in.',
-        });
       }
+
+      // Store user info for redirect
+      const userRole = data.user?.role || 'student';
+      
+      toast({
+        title: data.isNewUser ? 'Account Created!' : 'Welcome Back!',
+        description: data.isNewUser ? 'Welcome to PhishGuard!' : 'You have been successfully logged in.',
+      });
+
+      // Give time for session to propagate, then redirect
+      setTimeout(() => {
+        if (userRole === 'instructor') {
+          navigate('/instructor-dashboard');
+        } else {
+          navigate('/inbox');
+        }
+      }, 500);
+
     } catch (err: any) {
       toast({
         title: 'Verification Failed',
@@ -140,7 +159,19 @@ const Auth = () => {
     setIsLoading(true);
 
     try {
-      // The user is already created, we need to sign them in
+      if (!fullName.trim()) {
+        throw new Error('Please enter your full name');
+      }
+
+      // Send OTP again to create the user with details
+      const { data: sendData } = await supabase.functions.invoke('send-otp', {
+        body: { action: 'send', email },
+      });
+
+      // Small delay to ensure OTP is stored
+      await new Promise(resolve => setTimeout(resolve, 500));
+
+      // Now verify with the same OTP (which creates the user)
       const { data, error } = await supabase.functions.invoke('send-otp', {
         body: { 
           action: 'verify', 
@@ -151,21 +182,38 @@ const Auth = () => {
         },
       });
 
-      if (data?.token) {
-        await supabase.auth.verifyOtp({
-          email,
-          token: data.token,
-          type: 'magiclink',
-        });
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error || 'Failed to create account');
+
+      // Handle authentication with action link
+      if (data.actionLink) {
+        const url = new URL(data.actionLink);
+        const token = url.searchParams.get('token');
+        
+        if (token) {
+          await supabase.auth.verifyOtp({
+            token_hash: token,
+            type: 'magiclink',
+          });
+        }
       }
+
+      const userRole = data.user?.role || role;
 
       toast({
         title: 'Account Created!',
         description: 'Welcome to PhishGuard!',
       });
 
-      // Refresh to pick up the session
-      window.location.reload();
+      // Redirect based on role
+      setTimeout(() => {
+        if (userRole === 'instructor') {
+          navigate('/instructor-dashboard');
+        } else {
+          navigate('/inbox');
+        }
+      }, 500);
+
     } catch (err: any) {
       toast({
         title: 'Error',

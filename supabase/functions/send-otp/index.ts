@@ -174,37 +174,45 @@ serve(async (req) => {
       const { data: existingUsers } = await supabase.auth.admin.listUsers();
       const existingUser = existingUsers?.users?.find(u => u.email === email);
 
-      if (existingUser) {
-        // User exists - generate a magic link for login
-        const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
-          type: "magiclink",
-          email: email,
-        });
+      let userId: string;
+      let userRole: string = role || "student";
+      let isNewUser = false;
 
-        if (linkError) {
-          console.error("Error generating magic link:", linkError);
-          throw new Error("Failed to authenticate");
+      if (existingUser) {
+        userId = existingUser.id;
+        console.log(`Existing user found: ${userId}`);
+        
+        // Fetch user role from database
+        const { data: roleData } = await supabase
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", userId)
+          .maybeSingle();
+        
+        if (roleData) {
+          userRole = roleData.role;
+        }
+      } else {
+        // New user - needs details
+        if (!fullName) {
+          return new Response(
+            JSON.stringify({ 
+              success: true, 
+              isNewUser: true,
+              needsDetails: true,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
         }
 
-        console.log(`User ${email} authenticated successfully`);
-
-        return new Response(
-          JSON.stringify({ 
-            success: true, 
-            isNewUser: false,
-            token: linkData.properties?.hashed_token,
-          }),
-          { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
-        );
-      } else {
-        // New user - create account
+        // Create new user
         const tempPassword = crypto.randomUUID();
         const { data: newUser, error: createError } = await supabase.auth.admin.createUser({
           email: email,
           password: tempPassword,
           email_confirm: true,
           user_metadata: {
-            full_name: fullName || email.split("@")[0],
+            full_name: fullName,
             role: role || "student",
           },
         });
@@ -214,28 +222,42 @@ serve(async (req) => {
           throw new Error("Failed to create account");
         }
 
-        // Generate access for the new user
-        const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
-          type: "magiclink",
-          email: email,
-        });
-
-        if (linkError) {
-          console.error("Error generating magic link:", linkError);
-          throw new Error("Failed to authenticate");
-        }
-
-        console.log(`New user ${email} created and authenticated`);
-
-        return new Response(
-          JSON.stringify({ 
-            success: true, 
-            isNewUser: true,
-            token: linkData.properties?.hashed_token,
-          }),
-          { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
-        );
+        userId = newUser.user.id;
+        userRole = role || "student";
+        isNewUser = true;
+        console.log(`New user created: ${userId}`);
       }
+
+      // Generate session tokens for the user
+      const { data: sessionData, error: sessionError } = await supabase.auth.admin.generateLink({
+        type: "magiclink",
+        email: email,
+        options: {
+          redirectTo: `${Deno.env.get("SUPABASE_URL")?.replace('.supabase.co', '.supabase.co')}/auth/v1/callback`,
+        }
+      });
+
+      if (sessionError) {
+        console.error("Error generating session:", sessionError);
+        throw new Error("Failed to create session");
+      }
+
+      console.log(`User ${email} authenticated successfully with role: ${userRole}`);
+
+      return new Response(
+        JSON.stringify({ 
+          success: true, 
+          isNewUser,
+          user: {
+            id: userId,
+            email: email,
+            role: userRole,
+          },
+          token: sessionData.properties?.hashed_token,
+          actionLink: sessionData.properties?.action_link,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
     }
 
     return new Response(
