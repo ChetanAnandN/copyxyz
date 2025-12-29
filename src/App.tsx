@@ -12,6 +12,7 @@ import FakeLogin from "./pages/FakeLogin";
 import PhishingCaught from "./pages/PhishingCaught";
 import StudentDashboard from "./pages/StudentDashboard";
 import InstructorDashboard from "./pages/InstructorDashboard";
+import ScoreHistory from "./pages/ScoreHistory";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -33,6 +34,7 @@ const App = () => (
             <Route path="/phishing-caught" element={<PhishingCaught />} />
             <Route path="/student-dashboard" element={<StudentDashboard />} />
             <Route path="/instructor-dashboard" element={<InstructorDashboard />} />
+            <Route path="/history" element={<ScoreHistory />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

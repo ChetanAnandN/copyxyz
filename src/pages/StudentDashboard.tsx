@@ -179,8 +179,12 @@ const StudentDashboard = () => {
               Back to Inbox
             </Button>
             <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => navigate('/history')}>
+                <TrendingUp className="w-4 h-4 mr-2" />
+                Score History
+              </Button>
               <Shield className="w-5 h-5 text-primary" />
-              <span className="font-semibold">PhishGuard Dashboard</span>
+              <span className="font-semibold hidden sm:inline">PhishGuard Dashboard</span>
             </div>
           </div>
         </div>
