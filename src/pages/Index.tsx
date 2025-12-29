@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
@@ -15,7 +14,6 @@ import {
   Lock,
   AlertTriangle,
   Moon,
-  Sun,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 
@@ -33,25 +31,30 @@ const Index = () => {
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary/5 via-background to-primary/10">
 
-      {/* Dark Mode Toggle */}
+      {/* 🌙 Dark Mode Toggle */}
       <div className="flex justify-end p-4">
-        <Button
-          variant="outline"
-          size="icon"
+        <button
           onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          className="flex items-center gap-2 px-4 py-2 rounded-lg 
+                     bg-black/20 hover:bg-black/30 
+                     text-white transition"
         >
-          {theme === 'dark' ? <Sun /> : <Moon />}
-        </Button>
+          <Moon className="w-5 h-5" />
+          <span className="text-sm font-medium">
+            {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
+          </span>
+        </button>
       </div>
 
       <div className="container mx-auto px-4 py-8">
-        {/* Hero */}
+
+        {/* HERO SECTION */}
         <div className="max-w-5xl mx-auto text-center mb-12">
           <div className="inline-flex items-center justify-center w-20 h-20 bg-gradient-primary rounded-full mb-6">
             <Shield className="w-10 h-10 text-primary-foreground" />
           </div>
 
-          <h1 className="text-5xl font-extrabold tracking-tight mb-4 bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+          <h1 className="text-5xl font-extrabold mb-4 bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
             PhishGuard
           </h1>
 
@@ -64,7 +67,7 @@ const Index = () => {
           </Button>
         </div>
 
-        {/* Features */}
+        {/* FEATURES */}
         <div className="grid md:grid-cols-2 gap-6 mb-12">
           <Card className="border-2 hover:shadow-lg transition">
             <CardHeader>
@@ -72,9 +75,7 @@ const Index = () => {
               <CardTitle>Realistic Email Simulation</CardTitle>
             </CardHeader>
             <CardContent>
-              <CardDescription>
-                Learn to identify phishing emails through real-world attack scenarios.
-              </CardDescription>
+              Learn how real phishing attacks look and behave.
             </CardContent>
           </Card>
 
@@ -84,14 +85,12 @@ const Index = () => {
               <CardTitle>Awareness Scoring</CardTitle>
             </CardHeader>
             <CardContent>
-              <CardDescription>
-                Improve your cyber awareness score based on your actions.
-              </CardDescription>
+              Improve your cybersecurity score based on your actions.
             </CardContent>
           </Card>
         </div>
 
-        {/* Phishing Awareness */}
+        {/* PHISHING INFO */}
         <Card className="max-w-4xl mx-auto bg-warning/10 border-warning">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-warning">
@@ -105,7 +104,7 @@ const Index = () => {
               <li>⚠️ Fake or misspelled domains</li>
               <li>⚠️ Requests for personal information</li>
               <li>⚠️ Unknown attachments</li>
-              <li>⚠️ Grammar or spelling mistakes</li>
+              <li>⚠️ Grammar or spelling errors</li>
               <li>⚠️ Suspicious links</li>
             </ul>
           </CardContent>
