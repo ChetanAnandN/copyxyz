@@ -1,19 +1,32 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Shield, Mail, Target, TrendingUp, Lock, AlertTriangle } from 'lucide-react';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import {
+  Shield,
+  Mail,
+  Target,
+  TrendingUp,
+  Lock,
+  AlertTriangle,
+} from 'lucide-react';
 
 const Index = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    // Check if user is already logged in
+    const isLoggedIn = localStorage.getItem('isLoggedIn');
     const userType = localStorage.getItem('userType');
-    if (userType === 'student') {
-      navigate('/inbox');
-    } else if (userType === 'instructor') {
-      navigate('/instructor-dashboard');
+
+    if (isLoggedIn === 'true') {
+      if (userType === 'student') navigate('/inbox');
+      if (userType === 'instructor') navigate('/instructor-dashboard');
     }
   }, [navigate]);
 
@@ -25,111 +38,92 @@ const Index = () => {
           <div className="inline-flex items-center justify-center w-20 h-20 bg-gradient-primary rounded-full mb-6">
             <Shield className="w-10 h-10 text-primary-foreground" />
           </div>
-          <h1 className="text-5xl font-bold mb-4 bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+
+          <h1 className="text-5xl font-extrabold tracking-tight mb-4 bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
             PhishGuard
           </h1>
-          <p className="text-xl text-muted-foreground mb-8">
-            Cybersecurity Awareness Training Platform for Students
+
+          <p className="text-xl text-muted-foreground mb-6">
+            Cybersecurity Awareness Training Platform
           </p>
-          <p className="text-lg mb-8 max-w-2xl mx-auto">
-            Learn to identify and avoid phishing attacks through realistic email simulations.
-            Improve your cybersecurity awareness and protect yourself from online threats.
+
+          <p className="text-lg max-w-2xl mx-auto mb-8">
+            Learn to detect phishing attacks through realistic simulations and
+            improve your cybersecurity awareness with real-time feedback.
           </p>
-          <Button size="lg" onClick={() => navigate('/login')} className="text-lg px-8">
+
+          <Button size="lg" className="px-8 text-lg" onClick={() => navigate('/login')}>
             Get Started
           </Button>
         </div>
 
         {/* Features */}
         <div className="grid md:grid-cols-3 gap-6 mb-12">
-          <Card className="border-2 hover:shadow-lg transition-shadow">
+          <Card className="border-2 hover:shadow-lg transition">
             <CardHeader>
               <Mail className="w-12 h-12 text-primary mb-4" />
-              <CardTitle>Realistic Email Simulations</CardTitle>
+              <CardTitle>Realistic Email Simulation</CardTitle>
             </CardHeader>
             <CardContent>
               <CardDescription>
-                Practice identifying phishing emails with realistic scenarios including urgent
-                account verifications, fake scholarships, and suspicious notices.
+                Practice identifying phishing emails that mimic real-world attacks.
               </CardDescription>
             </CardContent>
           </Card>
 
-          <Card className="border-2 hover:shadow-lg transition-shadow">
+          <Card className="border-2 hover:shadow-lg transition">
             <CardHeader>
-              <Target className="w-12 h-12 text-success mb-4" />
-              <CardTitle>Personalized Scoring</CardTitle>
+              <Target className="w-12 h-12 text-green-500 mb-4" />
+              <CardTitle>Awareness Scoring</CardTitle>
             </CardHeader>
             <CardContent>
               <CardDescription>
-                Track your progress with a comprehensive scoring system that evaluates your
-                ability to detect and report phishing attempts safely.
+                Track your cyber awareness score based on your decisions.
               </CardDescription>
             </CardContent>
           </Card>
 
-          <Card className="border-2 hover:shadow-lg transition-shadow">
+          <Card className="border-2 hover:shadow-lg transition">
             <CardHeader>
-              <TrendingUp className="w-12 h-12 text-warning mb-4" />
+              <TrendingUp className="w-12 h-12 text-yellow-500 mb-4" />
               <CardTitle>Instructor Analytics</CardTitle>
             </CardHeader>
             <CardContent>
               <CardDescription>
-                Instructors can monitor student performance, identify knowledge gaps, and
-                improve training effectiveness with detailed analytics.
+                Instructors can monitor performance and identify learning gaps.
               </CardDescription>
             </CardContent>
           </Card>
         </div>
 
-        {/* How It Works */}
+        {/* How it Works */}
         <Card className="max-w-4xl mx-auto mb-12">
           <CardHeader>
-            <CardTitle className="text-2xl text-center">How It Works</CardTitle>
+            <CardTitle className="text-center text-2xl">
+              How It Works
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="grid md:grid-cols-4 gap-6 text-center">
-              <div>
-                <div className="w-12 h-12 bg-primary rounded-full flex items-center justify-center text-primary-foreground font-bold text-xl mx-auto mb-3">
-                  1
+              {[
+                ['Login', 'Access your secure dashboard'],
+                ['Review Emails', 'Analyze simulated messages'],
+                ['Take Action', 'Click, report or ignore'],
+                ['Improve', 'Learn and boost awareness'],
+              ].map(([title, desc], i) => (
+                <div key={i}>
+                  <div className="w-12 h-12 mx-auto mb-3 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold">
+                    {i + 1}
+                  </div>
+                  <h3 className="font-semibold mb-1">{title}</h3>
+                  <p className="text-sm text-muted-foreground">{desc}</p>
                 </div>
-                <h3 className="font-semibold mb-2">Login</h3>
-                <p className="text-sm text-muted-foreground">
-                  Access your personalized inbox
-                </p>
-              </div>
-              <div>
-                <div className="w-12 h-12 bg-primary rounded-full flex items-center justify-center text-primary-foreground font-bold text-xl mx-auto mb-3">
-                  2
-                </div>
-                <h3 className="font-semibold mb-2">Review Emails</h3>
-                <p className="text-sm text-muted-foreground">
-                  Examine realistic phishing and safe emails
-                </p>
-              </div>
-              <div>
-                <div className="w-12 h-12 bg-primary rounded-full flex items-center justify-center text-primary-foreground font-bold text-xl mx-auto mb-3">
-                  3
-                </div>
-                <h3 className="font-semibold mb-2">Make Decisions</h3>
-                <p className="text-sm text-muted-foreground">
-                  Click, report, or delete based on your assessment
-                </p>
-              </div>
-              <div>
-                <div className="w-12 h-12 bg-primary rounded-full flex items-center justify-center text-primary-foreground font-bold text-xl mx-auto mb-3">
-                  4
-                </div>
-                <h3 className="font-semibold mb-2">Learn & Improve</h3>
-                <p className="text-sm text-muted-foreground">
-                  Get instant feedback and improve your score
-                </p>
-              </div>
+              ))}
             </div>
           </CardContent>
         </Card>
 
-        {/* Warning Signs */}
+        {/* Warning Section */}
         <Card className="max-w-4xl mx-auto bg-warning/10 border-warning">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-warning">
@@ -139,30 +133,12 @@ const Index = () => {
           </CardHeader>
           <CardContent>
             <ul className="grid md:grid-cols-2 gap-3 text-sm">
-              <li className="flex items-start gap-2">
-                <span className="text-warning font-bold">⚠️</span>
-                <span>Urgent or threatening language</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-warning font-bold">⚠️</span>
-                <span>Suspicious sender email addresses</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-warning font-bold">⚠️</span>
-                <span>Requests for personal information</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-warning font-bold">⚠️</span>
-                <span>Mismatched or suspicious links</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-warning font-bold">⚠️</span>
-                <span>Generic greetings ("Dear User")</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-warning font-bold">⚠️</span>
-                <span>Unexpected attachments</span>
-              </li>
+              <li>⚠️ Urgent or threatening language</li>
+              <li>⚠️ Fake or misspelled domains</li>
+              <li>⚠️ Requests for credentials</li>
+              <li>⚠️ Unexpected attachments</li>
+              <li>⚠️ Generic greetings</li>
+              <li>⚠️ Mismatched links</li>
             </ul>
           </CardContent>
         </Card>
@@ -172,12 +148,12 @@ const Index = () => {
           <Card className="max-w-2xl mx-auto bg-primary/5 border-primary">
             <CardHeader>
               <CardTitle className="text-2xl">Ready to Test Your Skills?</CardTitle>
-              <CardDescription className="text-base">
-                Join PhishGuard today and become a cybersecurity-aware digital citizen
+              <CardDescription>
+                Become a cyber-aware digital citizen today.
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <Button size="lg" onClick={() => navigate('/login')} className="text-lg px-8">
+              <Button size="lg" className="px-8" onClick={() => navigate('/login')}>
                 <Lock className="w-5 h-5 mr-2" />
                 Login to Platform
               </Button>
