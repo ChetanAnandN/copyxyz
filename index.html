@@ -24,10 +24,65 @@
 
     <!-- Favicon -->
     <link rel="icon" href="/favicon.ico" />
+
+    <!-- DARK MODE CSS -->
+    <style>
+      :root {
+        --bg: #ffffff;
+        --text: #000000;
+        --card: #f3f4f6;
+      }
+
+      .dark {
+        --bg: #0f172a;
+        --text: #f8fafc;
+        --card: #1e293b;
+      }
+
+      body {
+        background-color: var(--bg);
+        color: var(--text);
+        transition: background 0.3s ease, color 0.3s ease;
+      }
+
+      .dark-toggle {
+        position: fixed;
+        top: 16px;
+        right: 16px;
+        font-size: 22px;
+        cursor: pointer;
+        z-index: 9999;
+        background: var(--card);
+        padding: 8px 10px;
+        border-radius: 50%;
+      }
+    </style>
   </head>
 
   <body>
+    <!-- DARK MODE TOGGLE -->
+    <div class="dark-toggle" onclick="toggleDarkMode()">🌙</div>
+
     <div id="root"></div>
+
     <script type="module" src="/src/main.tsx"></script>
+
+    <!-- DARK MODE SCRIPT -->
+    <script>
+      function toggleDarkMode() {
+        document.documentElement.classList.toggle("dark");
+
+        if (document.documentElement.classList.contains("dark")) {
+          localStorage.setItem("theme", "dark");
+        } else {
+          localStorage.setItem("theme", "light");
+        }
+      }
+
+      // Load saved theme
+      if (localStorage.getItem("theme") === "dark") {
+        document.documentElement.classList.add("dark");
+      }
+    </script>
   </body>
 </html>
