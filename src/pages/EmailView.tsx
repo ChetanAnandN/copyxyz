@@ -14,8 +14,9 @@ import { WarningBanner } from '@/components/WarningBanner';
 import { CollapsibleSection } from '@/components/CollapsibleSection';
 import { EmailViewSkeleton } from '@/components/LoadingSkeleton';
 import { EmailLabel } from '@/components/EmailLabel';
+import { PhishingExplanation } from '@/components/PhishingExplanation';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { SCORE_IMPACTS } from '@/utils/scoring';
+import { SCORE_IMPACTS, updateUserScore } from '@/utils/scoring';
 
 interface Email {
   id: string;
@@ -41,6 +42,7 @@ const EmailView = () => {
   
   const [email, setEmail] = useState<Email | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hasClickedLink, setHasClickedLink] = useState(false);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -78,6 +80,23 @@ const EmailView = () => {
           action: 'opened',
           score_impact: data.is_phishing ? SCORE_IMPACTS.opened_phishing : SCORE_IMPACTS.opened_safe,
         });
+        
+        // Update emails processed count
+        const { data: scoreData } = await supabase
+          .from('user_scores')
+          .select('emails_processed')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        
+        if (scoreData) {
+          await supabase
+            .from('user_scores')
+            .update({ 
+              emails_processed: (scoreData.emails_processed || 0) + 1,
+              last_updated: new Date().toISOString()
+            })
+            .eq('user_id', user.id);
+        }
       }
     } catch (error) {
       console.error('Error fetching email:', error);
@@ -88,7 +107,10 @@ const EmailView = () => {
   };
 
   const handleClickLink = async () => {
-    if (email?.is_phishing && user) {
+    if (!email || !user) return;
+    
+    if (email.is_phishing) {
+      // Log the click action
       await supabase.from('user_actions').insert({
         user_id: user.id,
         email_id: email.id,
@@ -96,23 +118,29 @@ const EmailView = () => {
         score_impact: SCORE_IMPACTS.clicked_link,
       });
       
-      // Update user score
-      await supabase
-        .from('user_scores')
-        .update({ 
-          phishing_clicked: 1,
-          last_updated: new Date().toISOString()
-        })
-        .eq('user_id', user.id);
+      // Update user score properly
+      await updateUserScore(supabase, user.id, SCORE_IMPACTS.clicked_link, 'clicked');
       
-      navigate(email.phishing_link || '/fake-login');
+      toast({
+        title: '⚠️ You clicked a phishing link!',
+        description: 'This was a simulated attack. -50 points. Be more careful!',
+        variant: 'destructive',
+      });
+      
+      setHasClickedLink(true);
+      
+      // Navigate to fake login after a short delay so user sees the warning
+      setTimeout(() => {
+        navigate(`/fake-login?source=email${email.id.substring(0, 1)}`);
+      }, 1500);
     }
   };
 
   const handleReportPhishing = async () => {
     if (!email || !user) return;
     
-    const scoreImpact = email.is_phishing ? SCORE_IMPACTS.reported_phishing : -10;
+    const isCorrectReport = email.is_phishing;
+    const scoreImpact = isCorrectReport ? SCORE_IMPACTS.reported_phishing : SCORE_IMPACTS.reported_safe;
     
     await supabase.from('user_actions').insert({
       user_id: user.id,
@@ -121,12 +149,20 @@ const EmailView = () => {
       score_impact: scoreImpact,
     });
     
+    // Update user score
+    await updateUserScore(
+      supabase, 
+      user.id, 
+      scoreImpact, 
+      isCorrectReport ? 'reported' : null
+    );
+    
     toast({
-      title: email.is_phishing ? '✅ Correct!' : '⚠️ False Report',
-      description: email.is_phishing
+      title: isCorrectReport ? '✅ Correct!' : '⚠️ False Report',
+      description: isCorrectReport
         ? 'Good catch! You correctly identified a phishing email. +40 points'
         : 'This was a legitimate email. Be more careful. -10 points',
-      variant: email.is_phishing ? 'default' : 'destructive',
+      variant: isCorrectReport ? 'default' : 'destructive',
     });
     
     setTimeout(() => navigate('/inbox'), 2000);
@@ -268,7 +304,7 @@ const EmailView = () => {
             </div>
 
             {/* Phishing Link Button (if present) */}
-            {email.phishing_link && (
+            {email.phishing_link && !hasClickedLink && (
               <div className="mt-6 p-4 bg-muted/50 rounded-lg border border-dashed border-muted-foreground/30">
                 <div className="flex items-start gap-3 mb-3">
                   <Info className="w-5 h-5 text-muted-foreground flex-shrink-0" />
@@ -287,6 +323,16 @@ const EmailView = () => {
               </div>
             )}
           </Card>
+
+          {/* Phishing Explanation (shown after clicking link or for phishing emails) */}
+          {hasClickedLink && email.is_phishing && (
+            <PhishingExplanation
+              indicators={email.phishing_indicators || []}
+              senderEmail={email.sender_email}
+              isPhishing={true}
+              showAfterClick={true}
+            />
+          )}
 
           {/* Educational Tips */}
           <Card className="p-6 bg-gradient-to-r from-primary/5 to-primary/10 border-primary/20">

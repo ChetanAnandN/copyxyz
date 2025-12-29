@@ -7,12 +7,14 @@ import { Card } from '@/components/ui/card';
 import { AlertTriangle, ShieldAlert, ArrowLeft } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
-import { SCORE_IMPACTS } from '@/utils/scoring';
+import { SCORE_IMPACTS, updateUserScore } from '@/utils/scoring';
+import { useToast } from '@/hooks/use-toast';
 
 const FakeLogin = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
+  const { toast } = useToast();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [hasTyped, setHasTyped] = useState(false);
@@ -47,6 +49,9 @@ const FakeLogin = () => {
         action,
         score_impact: scoreImpact,
       });
+      
+      // Update user score properly
+      await updateUserScore(supabase, user.id, scoreImpact);
     } catch (error) {
       console.error('Error logging action:', error);
     }
@@ -59,6 +64,12 @@ const FakeLogin = () => {
     if (!hasTyped && value.length > 0) {
       setHasTyped(true);
       logAction('typed_credentials', SCORE_IMPACTS.typed_credentials);
+      
+      toast({
+        title: '⚠️ Credentials Entered!',
+        description: 'You just typed on a fake login page. -20 points',
+        variant: 'destructive',
+      });
     }
   };
 
@@ -139,6 +150,11 @@ const FakeLogin = () => {
                   This is a <strong>fake login page</strong>. You clicked a suspicious link from an email.
                   In a real scenario, your credentials would have been stolen.
                 </p>
+                {hasTyped && (
+                  <p className="text-sm text-destructive font-medium mb-4">
+                    ❌ You also typed credentials! In reality, attackers would now have your login info.
+                  </p>
+                )}
                 <Button onClick={handleGoBack} variant="outline" size="sm" className="w-full">
                   <ArrowLeft className="w-4 h-4 mr-2" />
                   Return to Safety
